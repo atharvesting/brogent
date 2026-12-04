@@ -22,7 +22,7 @@ class OllamaClient():
                 model=self.model,
                 messages=messages,
                 keep_alive="1h",
-                think=True,
+                think="low",
                 format=Response.model_json_schema(),
                 options={
                     "temperature": 0.25

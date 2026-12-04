@@ -1,0 +1,14 @@
+from brogent.tools.tool_core import Tool, ToolResult
+
+
+def calculate_gcf(a, b):
+    while b:
+        a, b = b, a % b
+    return a
+
+calculate_gcf = Tool(
+    name="calculate_gcf",
+    description="Calculates the Greatest Common Factor (GCF) of two positive integers using the Euclidean algorithm.",
+    func=calculate_gcf,
+    arguments=[['a', 'int'], ['b', 'int']]
+)

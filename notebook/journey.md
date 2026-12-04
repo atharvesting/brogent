@@ -42,7 +42,7 @@ and under what circumstances.
         - The first response seems normal, but the [trace](traces/bro-2026-11-07-19h34m.json) reveals that the model
         actually used the python tool to print the response to my question, when it was completely unnecessary. It called
         the tool, passed in `print("Hello, bro! I am doing great today.")`, got the output, and then used the same in
-        the final response. [[The model struggles with deciding when to use the tool]]
+        the final response. The model struggles with deciding when to use the tool
         - My next prompt leads to ideal behaviour, with my request being passed to the tool, the agent receiving the tool
         result, and immediately outputting that back to me. No extra tool calls.
         - After that, things went downhill fast. My next harmless question (which had no need for tool calls) led it to
@@ -165,7 +165,24 @@ it finally reached back out to me and let me know that it had deleted the messag
 and put the argument guide as the arguments themselves. It also wrote an answer which I did not receive because a tool call
 suppresses the answer. When the tool obviously returned an error, it was confused at first but then realised that there
 was no need for a tool at all.
-- This connects to another problem, which is that the agent fills the answer field even when it calls the tool. 
+- This connects to another problem, which is that the agent fills the answer field even when it calls the tool.
+
+- While building the make_tool tool, one needs to ensure that the tools created are persistent, i.e. they are accessible
+in subsequent sessions. This can be ensured by writing to a pre-determined file where the tool functions are simply
+appended along with their necessary imports. While this is mostly a trivial task, parsing this file to collect all
+available tools requires more than basic regex. Things to consider:
+    - Not every function in the tool file needs to be the tool that is to be called by the agent. Helper functions
+    are allowed. This means that we must focus on extracting the Tool objects we create and not the primitive function.
+    - While using the Ollama's chat endpoint, the tools are passed as a dict[str, Callable]. Even if regex successfully
+    collects tool identifiers, it cannot save a dictionary with the Callables as the values. Which means that we must
+    find a way to identify Tool objects.
+    - ast's walk() function can differentiate between functions, variables and other primitive programming elements since
+    they are syntactical concepts (sytnax nodes to be exact), but not user-defined classes like Tool, thus making it very
+    hard to create the required dictionary.
+- Since the agent-made tools are initialized at runtime, we can try to capture the Tool objects during runtime. The object
+contains the name and the Callable within it, which will make the creation of the tools dictionary trivial.
+- In order to get the Tool objects, we can execute the file ( using exec() ) and find all the Tool objects in the namespace (which maps
+names to objects).
 
 
 

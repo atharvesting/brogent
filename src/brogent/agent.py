@@ -1,8 +1,10 @@
 from brogent.client import OllamaClient, Response
+from brogent.tools.make_tool import load_agent_tools
 from pydantic import ValidationError
 import json
 import pathlib
 from datetime import datetime
+from pathlib import Path
 
 MAX_STEPS = 10
 
@@ -32,11 +34,14 @@ class Memory:
             t.write(json.dumps(self.messages, indent=4))
 
 class Brogent:
-    def __init__(self, api: OllamaClient, system: str, tools: dict):
+    def __init__(self, api: OllamaClient, system: str, tools: dict, agent_made_tools_path: Path | None):
         self.api = api
         self.system = system
         self.memory = Memory(system)
         self.tools = tools
+        if agent_made_tools_path is not None:
+            agent_made_tools = load_agent_tools(agent_made_tools_path)
+            self.tools = self.tools | agent_made_tools
 
     def chat(self, message: str) -> None:
 
@@ -88,7 +93,6 @@ class Brogent:
             return None
 
     def start(self):
-
         while True:
             print()
             user = input("User > ")
@@ -97,7 +101,7 @@ class Brogent:
             result = self.chat(user)
             print("\nBrogent ==>", result)
 
-        print("Brogent Session concluded.")
+        print("\nBrogent Session concluded.")
 
 
 

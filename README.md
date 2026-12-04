@@ -13,11 +13,14 @@ To be implemented:
 
 ---
 
-### A Key Constraint: Use ollama's generate API as opposed to the chat API.
 
-The chat API abstracts a lot of features we normally take for granted, such as support for tools, automatic
-chat templates based on the model used, and context management. I wanted to focus on these details by building
-them myself. Not trying to reinvent the wheel, but making sure that I get what goes on under the hood.
+
+- The chat API abstracts a lot of features we normally take for granted, such as support for tools, automatic
+chat templates based on the model used, and context management. Initially, I wanted to focus on these details by building
+them myself before simply using the chat API. Not trying to reinvent the wheel, but making sure that I get what goes on
+under the hood. This helped me learn more about:
+    - Message formatting and Chat templates
+    - Teaching the agent to call tools only using system prompts and structured outputs.
 
 
 

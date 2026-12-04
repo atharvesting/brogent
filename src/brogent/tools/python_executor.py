@@ -3,6 +3,15 @@ import subprocess as sp
 from brogent.tools.tool_core import Tool, ToolResult, Result
 
 def _execute_python(code: str, timeout_seconds: int = 10) -> ToolResult:
+    user_confirmation = input(f"Agent wants to run the following code:\n{code}\n\nAccept? (Y/n) ").strip().lower()
+
+    if user_confirmation[0] not in ("y", ""):
+        user_reason = input(f"Provide reason for rejecting agent code (recommended):\n\n")
+        if not user_reason:
+            user_reason = "Do not try to run this code again."
+        user_reason = f"Code execution rejected. " + user_reason
+        return Result.fail(user_reason)
+
     try:
         result = sp.run(
             [sys.executable, "-c", code],

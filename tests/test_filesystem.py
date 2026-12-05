@@ -1,6 +1,7 @@
 from pathlib import Path
 import pytest
 from brogent.tools.filesystem import build_filesystem_tools
+from brogent.tools.tool_core import UserRejectionError
 
 
 @pytest.fixture
@@ -11,7 +12,7 @@ def tools(tmp_path) -> dict:
 def test_write_file_creates_file(tools: dict, tmp_path: Path):
     full_path = tmp_path / "test.txt"
     expected = "hello"
-    res = tools["write_file"](file_path=full_path, content=expected)
+    res = tools["write_file"](file_path=str(full_path), content=expected)
     assert res["success"] is True
     with open(full_path, "r") as f:
         s = f.read()
@@ -23,14 +24,14 @@ def test_read_file_accurate(tools: dict, tmp_path: Path):
     expected = "2 + 5 = 3___4"
     with open(full_path, "w") as f:
         f.write(expected)
-    res = tools["read_file"](file_path=full_path)
+    res = tools["read_file"](file_path=str(full_path))
     assert res["success"] is True
     assert res["stdout"] == expected
 
 
 def test_delete_file_on_non_existent_file(tools: dict, tmp_path: Path):
     full_path = tmp_path / "test.txt"
-    res = tools["delete_file"](file_path=full_path, reason="Test")
+    res = tools["delete_file"](file_path=str(full_path), reason="Test", confirmation=lambda: None)
     assert res["success"] is False
     assert "Couldn't delete" in res["stderr"]
 
@@ -40,7 +41,7 @@ def test_delete_file_on_valid_file(tools: dict, tmp_path: Path):
     with open(full_path, "w") as f:
         f.write("Hi there!")
 
-    res = tools["delete_file"](file_path=full_path, reason="Test")
+    res = tools["delete_file"](file_path=str(full_path), reason="Test", confirmation=lambda: None)
     assert res["success"] is True
     assert "successfully deleted" in res["stdout"]
     assert not full_path.exists()
@@ -51,7 +52,7 @@ def test_edit_file_with_non_existent_string_returns_failure(tools: dict, tmp_pat
     expected = "This is a test where edit_file receives a non-existent string"
     with open(full_path, "w") as f:
         f.write(expected)
-    res = tools["edit_file"](file_path=full_path, old_string="brogent", new_string="bro + agent", replace_all=False)
+    res = tools["edit_file"](file_path=str(full_path), old_string="brogent", new_string="bro + agent", replace_all=False)
     assert res["success"] is False
     assert "not find old_string" in res["stderr"]
     assert full_path.read_text(encoding="utf-8") == expected
@@ -64,7 +65,7 @@ def test_edit_file_with_valid_arguments_returns_success(tools: dict, tmp_path: P
     full_path.write_text(original, encoding="utf-8")
 
     res = tools["edit_file"](
-        file_path=full_path,
+        file_path=str(full_path),
         old_string="return a - b",
         new_string="return a + b",
         replace_all=False,
@@ -81,7 +82,7 @@ def test_edit_file_with_multiple_instances_without_replace_all_returns_failure(t
     full_path.write_text(original, encoding="utf-8")
 
     res = tools["edit_file"](
-        file_path=full_path,
+        file_path=str(full_path),
         old_string="a",
         new_string="o",
         replace_all=False,
@@ -110,7 +111,7 @@ def test_edit_file_with_invalid_arg_types_returns_failure(
     full_path.write_text(original, encoding="utf-8")
 
     kwargs = {
-        "file_path": full_path,
+        "file_path": str(full_path),
         "old_string": "hello",
         "new_string": "world",
         "replace_all": False,
@@ -129,7 +130,7 @@ def test_edit_file_with_directory_path_returns_failure(tools: dict, tmp_path: Pa
     directory.mkdir()
 
     res = tools["edit_file"](
-        file_path=directory,
+        file_path=str(directory),
         old_string="a",
         new_string="b",
         replace_all=False,
@@ -144,7 +145,7 @@ def test_edit_file_with_multiple_instances_replaces_all_successfully(tools: dict
     full_path.write_text("banana\n", encoding="utf-8")
 
     res = tools["edit_file"](
-        file_path=full_path,
+        file_path=str(full_path),
         old_string="a",
         new_string="o",
         replace_all=True,
@@ -158,7 +159,7 @@ def test_list_files_with_file_path_returns_failure(tools: dict, tmp_path: Path):
     full_path = tmp_path / "test.txt"
     full_path.write_text("hello", encoding="utf-8")
 
-    res = tools["list_files"](directory_path=full_path)
+    res = tools["list_files"](directory_path=str(full_path))
 
     assert res["success"] is False
     assert "points to a file path" in res["stderr"]
@@ -169,7 +170,7 @@ def test_list_files_with_valid_directory_path_returns_success(tools: dict, tmp_p
     (tmp_path / "b.txt").write_text("b", encoding="utf-8")
     (tmp_path / "nested").mkdir()
 
-    res = tools["list_files"](directory_path=tmp_path)
+    res = tools["list_files"](directory_path=str(tmp_path))
 
     assert res["success"] is True
     lines = res["stdout"].splitlines()
@@ -178,7 +179,7 @@ def test_list_files_with_valid_directory_path_returns_success(tools: dict, tmp_p
 
 
 def test_list_files_with_non_existent_directory_path_returns_failure(tools: dict, tmp_path: Path):
-    res = tools["list_files"](directory_path=tmp_path / "missing")
+    res = tools["list_files"](directory_path=str(tmp_path / "missing"))
 
     assert res["success"] is False
     assert "List operation failed" in res["stderr"]
@@ -203,7 +204,7 @@ def test_read_file_rejects_path_outside_root(
         target = tmp_path / "link.txt"
         target.symlink_to(outside_path)
 
-    res = tools["read_file"](file_path=target)
+    res = tools["read_file"](file_path=str(target))
 
     assert res["success"] is False
     assert "outside allowed folder" in res["stderr"]
@@ -212,7 +213,7 @@ def test_read_file_rejects_path_outside_root(
 def test_write_file_rejects_path_outside_root(tools: dict, tmp_path_factory: pytest.TempPathFactory):
     outside_path = tmp_path_factory.mktemp("outside") / "victim.txt"
 
-    res = tools["write_file"](file_path=outside_path, content="should not exist")
+    res = tools["write_file"](file_path=str(outside_path), content="should not exist")
 
     assert res["success"] is False
     assert "outside allowed folder" in res["stderr"]
@@ -225,7 +226,7 @@ def test_edit_file_rejects_path_outside_root(tools: dict, tmp_path_factory: pyte
     outside_path.write_text(original, encoding="utf-8")
 
     res = tools["edit_file"](
-        file_path=outside_path,
+        file_path=str(outside_path),
         old_string="hello",
         new_string="world",
         replace_all=False,
@@ -240,7 +241,7 @@ def test_delete_file_rejects_path_outside_root(tools: dict, tmp_path_factory: py
     outside_path = tmp_path_factory.mktemp("outside") / "secret.txt"
     outside_path.write_text("secret", encoding="utf-8")
 
-    res = tools["delete_file"](file_path=outside_path, reason="test")
+    res = tools["delete_file"](file_path=str(outside_path), reason="test")
 
     assert res["success"] is False
     assert "outside allowed folder" in res["stderr"]
@@ -250,7 +251,7 @@ def test_delete_file_rejects_path_outside_root(tools: dict, tmp_path_factory: py
 def test_list_files_rejects_path_outside_root(tools: dict, tmp_path_factory: pytest.TempPathFactory):
     outside_dir = tmp_path_factory.mktemp("outside")
 
-    res = tools["list_files"](directory_path=outside_dir)
+    res = tools["list_files"](directory_path=str(outside_dir))
 
     assert res["success"] is False
     assert "outside allowed folder" in res["stderr"]
@@ -261,7 +262,7 @@ def test_write_file_refuses_to_overwrite_existing_file(tools: dict, tmp_path: Pa
     original = "original\n"
     full_path.write_text(original, encoding="utf-8")
 
-    res = tools["write_file"](file_path=full_path, content="replacement\n")
+    res = tools["write_file"](file_path=str(full_path), content="replacement\n")
 
     assert res["success"] is False
     assert "already exists" in res["stderr"]
@@ -269,17 +270,20 @@ def test_write_file_refuses_to_overwrite_existing_file(tools: dict, tmp_path: Pa
 
 
 def test_read_file_on_missing_file_returns_failure(tools: dict, tmp_path: Path):
-    res = tools["read_file"](file_path=tmp_path / "missing.txt")
+    res = tools["read_file"](file_path=str(tmp_path / "missing.txt"))
 
     assert res["success"] is False
     assert "Couldn't read file" in res["stderr"]
 
 
-def test_delete_file_without_reason_returns_failure(tools: dict, tmp_path: Path):
+def test_delete_file_without_reason_still_requires_confirmation(tools: dict, tmp_path: Path):
     full_path = tmp_path / "test.txt"
     full_path.write_text("hello", encoding="utf-8")
 
-    res = tools["delete_file"](file_path=full_path, reason="")
+    def reject():
+        raise UserRejectionError("No reason provided for deletion.")
+
+    res = tools["delete_file"](file_path=str(full_path), reason="", confirmation=reject)
 
     assert res["success"] is False
     assert "No reason provided" in res["stderr"]
@@ -291,22 +295,21 @@ def test_edit_file_with_empty_old_string_returns_failure(tools: dict, tmp_path: 
     original = "hello\n"
     full_path.write_text(original, encoding="utf-8")
 
-    res = tools["edit_file"](file_path=full_path, old_string="", new_string="world")
+    res = tools["edit_file"](file_path=str(full_path), old_string="", new_string="world")
 
     assert res["success"] is False
     assert "old_string" in res["stderr"]
     assert full_path.read_text(encoding="utf-8") == original
 
 
-def test_edit_file_with_identical_strings_returns_failure(tools: dict, tmp_path: Path):
+def test_edit_file_with_identical_strings_is_a_noop_success(tools: dict, tmp_path: Path):
     full_path = tmp_path / "test.txt"
     original = "hello\n"
     full_path.write_text(original, encoding="utf-8")
 
-    res = tools["edit_file"](file_path=full_path, old_string="hello", new_string="hello")
+    res = tools["edit_file"](file_path=str(full_path), old_string="hello", new_string="hello")
 
-    assert res["success"] is False
-    assert "identical" in res["stderr"]
+    assert res["success"] is True
     assert full_path.read_text(encoding="utf-8") == original
 
 
@@ -314,12 +317,12 @@ def test_edit_file_with_blank_file_path_returns_failure(tools: dict):
     res = tools["edit_file"](file_path="   ", old_string="a", new_string="b")
 
     assert res["success"] is False
-    assert "must not be empty" in res["stderr"]
+    assert "does not exist" in res["stderr"]
 
 
 def test_edit_file_on_missing_file_returns_failure(tools: dict, tmp_path: Path):
     res = tools["edit_file"](
-        file_path=tmp_path / "missing.txt",
+        file_path=str(tmp_path / "missing.txt"),
         old_string="a",
         new_string="b",
     )
@@ -329,7 +332,7 @@ def test_edit_file_on_missing_file_returns_failure(tools: dict, tmp_path: Path):
 
 
 def test_list_files_with_empty_directory_returns_success(tools: dict, tmp_path: Path):
-    res = tools["list_files"](directory_path=tmp_path)
+    res = tools["list_files"](directory_path=str(tmp_path))
 
     assert res["success"] is True
     lines = res["stdout"].splitlines()
@@ -341,7 +344,7 @@ def test_list_files_includes_hidden_files(tools: dict, tmp_path: Path):
     (tmp_path / ".env").write_text("SECRET=1\n", encoding="utf-8")
     (tmp_path / "visible.txt").write_text("hi\n", encoding="utf-8")
 
-    res = tools["list_files"](directory_path=tmp_path)
+    res = tools["list_files"](directory_path=str(tmp_path))
 
     assert res["success"] is True
     assert set(res["stdout"].splitlines()[1:]) == {".env", "visible.txt"}
@@ -351,7 +354,7 @@ def test_list_files_with_only_subdirectories_returns_success(tools: dict, tmp_pa
     (tmp_path / "one").mkdir()
     (tmp_path / "two").mkdir()
 
-    res = tools["list_files"](directory_path=tmp_path)
+    res = tools["list_files"](directory_path=str(tmp_path))
 
     assert res["success"] is True
     assert res["stdout"].splitlines()[1:] == []

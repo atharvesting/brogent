@@ -1,4 +1,4 @@
-from brogent.tools.tool_core import Tool, ToolResult
+from brogent.tools.tool_core import Tool, ToolResult, ToolError
 
 
 def calculate_gcf(a, b):

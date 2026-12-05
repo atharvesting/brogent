@@ -53,7 +53,7 @@ def _write_file(root: Path, file_path: str, content: str) -> str:
         resolved_path = _validate_and_resolve_path(root, file_path)
 
         if Path.exists(resolved_path):
-            raise ToolError("Error: Path already exists. Cannot overwrite file. If available, use the edit tool instead.")
+            raise ToolError("Error: Path already exists. Cannot overwrite file. If applicable, use the edit tool instead.")
 
         resolved_path.parent.mkdir(parents=True, exist_ok=True)
 

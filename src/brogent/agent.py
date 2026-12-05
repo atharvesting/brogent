@@ -1,5 +1,6 @@
 from brogent.client import OllamaClient, Response
-from brogent.tools.make_tool import load_agent_tools
+from brogent.tools.make_tool import AGENT_MADE_TOOLS_PATH, build_make_tool, load_agent_tools
+from brogent.prompts import build_system_prompt
 from pydantic import ValidationError
 import json
 import pathlib
@@ -38,10 +39,21 @@ class Brogent:
         self.api = api
         self.system = system
         self.memory = Memory(system)
-        self.tools = tools
+        self.tools = dict(tools)
         if agent_made_tools_path is not None:
-            agent_made_tools = load_agent_tools(agent_made_tools_path)
-            self.tools = self.tools | agent_made_tools
+            self.tools.update(load_agent_tools(agent_made_tools_path))
+
+        self.tools["make_tool"] = build_make_tool(
+            self.tools,
+            agent_made_tools_path or AGENT_MADE_TOOLS_PATH,
+            on_register=self._refresh_system_prompt,
+        )
+        self._refresh_system_prompt()
+
+    def _refresh_system_prompt(self) -> None:
+        self.system = build_system_prompt(list(self.tools.values()))
+        self.memory.messages[0]["content"] = self.system
+        self.memory._update()
 
     def chat(self, message: str) -> None:
 

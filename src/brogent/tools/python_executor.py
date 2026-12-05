@@ -3,7 +3,6 @@ import subprocess as sp
 import ast
 from functools import partial
 from typing import Callable
-
 from brogent.tools.tool_core import Tool, ToolError, user_prompt
 
 def _execute_python(
@@ -11,7 +10,7 @@ def _execute_python(
     timeout_seconds: int = 10,
     confirmation: Callable[[], None] | None = None,
 ) -> str:
-    byte_limit = 100
+    byte_limit = 250
     if len(code.encode('utf-8')) > byte_limit:
         raise ToolError(f"Provided code has been rejected. The provided code exceeds byte limit of {byte_limit}.")
 

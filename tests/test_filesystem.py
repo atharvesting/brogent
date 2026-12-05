@@ -1,7 +1,7 @@
 from pathlib import Path
 import pytest
 from brogent.tools.filesystem import build_filesystem_tools
-from brogent.tools.tool_core import UserRejectionError
+from brogent.tools.tool_core import ToolError, UserRejectionError
 
 
 @pytest.fixture
@@ -358,3 +358,23 @@ def test_list_files_with_only_subdirectories_returns_success(tools: dict, tmp_pa
 
     assert res["success"] is True
     assert res["stdout"].splitlines()[1:] == []
+
+
+def test_tool_functions_return_plain_values(tools: dict, tmp_path: Path):
+    file_path = tmp_path / "plain.txt"
+    file_path.write_text("hello", encoding="utf-8")
+
+    assert tools["read_file"].func(file_path=str(file_path)) == "hello"
+    assert tools["list_files"].func(directory_path=str(tmp_path)).startswith("Files inside")
+    assert tools["write_file"].func(file_path=str(tmp_path / "new.txt"), content="x").startswith("File ")
+    assert tools["edit_file"].func(
+        file_path=str(tmp_path / "new.txt"), old_string="x", new_string="y"
+    ).endswith("edited successfully.")
+    assert tools["delete_file"].func(
+        file_path=str(tmp_path / "new.txt"), reason="test", confirmation=lambda: None
+    ).endswith("successfully deleted.")
+
+
+def test_tool_functions_raise_tool_error_on_failure(tools: dict, tmp_path: Path):
+    with pytest.raises(ToolError):
+        tools["read_file"].func(file_path=str(tmp_path / "missing.txt"))

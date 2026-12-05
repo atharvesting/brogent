@@ -45,10 +45,10 @@
 
 ### Major
 - [ ] Evaluation Cases and Grading
-- [ ] Tests for list_files
-- [ ] Tests for read_file
-- [ ] Tests for write_file
-- [ ] Tests for edit_file
+- [x] Tests for list_files
+- [x] Tests for read_file
+- [x] Tests for write_file
+- [x] Tests for edit_file
 
 ### Minor
 

@@ -1,7 +1,6 @@
-from brogent.tools.tool_core import Tool, ToolResult, Result
+from brogent.tools.tool_core import Tool, ToolError
 from pathlib import Path
 import ast
-import re
 
 AGENT_MADE_TOOLS_PATH = "src/brogent/tools/agent_made/test.py"
 
@@ -10,7 +9,7 @@ def _make_tool(name: str, description: str, func: str, arguments: list[tuple[str
         ast.parse(func)
 
     except SyntaxError as e:
-        return Result.fail("Syntax error(s) in the tool code provided. Check and try again.")
+        raise ToolError("Syntax error(s) in the tool code provided. Check and try again.") from e
 
     user_confirmation = input(f"Agent proposes a custom tool {name}:\n{func}\n\nAccept? (Y/n) ").strip().lower()
 
@@ -19,7 +18,7 @@ def _make_tool(name: str, description: str, func: str, arguments: list[tuple[str
         if not user_reason:
             user_reason = "Do not try to create the tool again."
         user_reason = f"Tool {name} rejected. " + user_reason
-        return Result.fail(user_reason)
+        raise ToolError(user_reason)
 
     with open(AGENT_MADE_TOOLS_PATH, "a") as f:
         f.write(f"""
@@ -34,7 +33,7 @@ def _make_tool(name: str, description: str, func: str, arguments: list[tuple[str
 )
 """)
 
-    return Result.success(f"Tool \"{name}\" created successfully")
+    return f"Tool \"{name}\" created successfully"
 
 
 make_tool = Tool(

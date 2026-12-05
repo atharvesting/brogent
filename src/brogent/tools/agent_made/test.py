@@ -12,3 +12,13 @@ calculate_gcf = Tool(
     func=calculate_gcf,
     arguments=[['a', 'int'], ['b', 'int']]
 )
+
+
+def validate_email(email): return email.count('@') == 1 and '.' in email.split('@')[1]
+
+validate_email = Tool(
+    name='validate_email',
+    description='Validates email addresses',
+    func=validate_email,
+    arguments=[['email', 'str']],
+)

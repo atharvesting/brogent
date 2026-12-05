@@ -1,9 +1,10 @@
 from pathlib import Path
-from brogent.tools.tool_core import Tool, ToolResult, Result
+from brogent.tools.tool_core import Tool, ToolResult, Result, user_prompt, UserRejectionError
 import tempfile
 import os
 import shutil
 from functools import partial
+from typing import Callable
 
 ROOT_PATH = "/home/yolomofo/Desktop/Main/code/brogent/"
 
@@ -64,37 +65,31 @@ def _write_file(root: Path, file_path: str, content: str) -> ToolResult:
         return Result.fail(f"Error: Couldn't write file. {e}")
 
 
-def _delete_file(root: Path, file_path: str, reason: str) -> ToolResult:
-    if not file_path:
-        return Result.fail("No file path provided. Provide a valid file path, or abort action.")
-    if not reason:
-        return Result.fail(f"No reason provided for deleting '{file_path}'. Either provide a valid reason, or abort action.")
+def _delete_file(root: Path, file_path: str, reason: str, confirmation: Callable[[], None] | None = None) -> ToolResult:
 
     try:
         resolved_path = _validate_and_resolve_path(root, file_path)
+        if confirmation is None:
+            confirmation = partial(
+                user_prompt,
+                f"Agent wants to delete file '{file_path}'.\nReason stated: {reason}",
+                "File deletion request rejected.",
+            )
+        confirmation()
         resolved_path.unlink()
         return Result.success(f"File {resolved_path} successfully deleted.")
 
+    except UserRejectionError as e:
+        raise e
     except Exception as e:
         return Result.fail(f"Error: Couldn't delete file. {e}")
 
+
 def _edit_file(root: Path,
-               file_path: str | Path,
+               file_path: str,
                old_string: str,
                new_string: str,
                replace_all: bool = False) -> ToolResult:
-    if not isinstance(file_path, str | Path):
-        return Result.fail("file_path must be a string or Path.")
-    if isinstance(file_path, str) and not file_path.strip():
-        return Result.fail("file_path must not be empty.")
-    if not isinstance(old_string, str) or old_string == "":
-        return Result.fail("old_string must be the exact text you want replaced, and cannot be empty.")
-    if not isinstance(new_string, str):
-        return Result.fail("new_string must be text (wrap it in quotes).")
-    if old_string == new_string:
-        return Result.fail("old_string and new_string are identical, so nothing will change.")
-    if not isinstance(replace_all, bool):
-        return Result.fail("replace_all must be a boolean value, without quotes")
 
     try:
         file = _validate_and_resolve_path(root, file_path)

@@ -1,5 +1,5 @@
 from pathlib import Path
-from brogent.tools.tool_core import Tool, ToolResult, Result, user_prompt, UserRejectionError
+from brogent.tools.tool_core import Tool, ToolError, user_prompt
 import tempfile
 import os
 import shutil
@@ -23,49 +23,52 @@ def _validate_and_resolve_path(root: Path, path_str: str) -> Path:
     except ValueError:
         raise PermissionError(f"{resolved_path} is outside allowed folder ({root}.)")
 
-def _list_files(root: Path, directory_path: str) -> ToolResult:
+def _list_files(root: Path, directory_path: str) -> str:
     try:
         resolved_path = _validate_and_resolve_path(root, directory_path)
         if resolved_path.is_file():
-            return Result.fail(f"{resolved_path} points to a file path. Make sure to use a directory path.")
+            raise ToolError(f"{resolved_path} points to a file path. Make sure to use a directory path.")
 
         resolved_path.resolve(strict=True)
         files = "\n".join([f.name for f in resolved_path.iterdir() if f.is_file()])
-        return Result.success(f"Files inside {resolved_path.name}:\n{files}")
+        return f"Files inside {resolved_path.name}:\n{files}"
 
+    except ToolError:
+        raise
     except Exception as e:
-        return Result.fail(f"Error: List operation failed. Check arguments. {e}")
+        raise ToolError(f"Error: List operation failed. Check arguments. {e}") from e
 
 
-def _read_file(root: Path, file_path: str) -> ToolResult:
+def _read_file(root: Path, file_path: str) -> str:
     try:
         resolved_path = _validate_and_resolve_path(root, file_path)
-        content = Path.read_text(resolved_path)
-        return Result.success(content)
+        return Path.read_text(resolved_path)
 
     except Exception as e:
-        return Result.fail(f"Error: Couldn't read file. {e}")
+        raise ToolError(f"Error: Couldn't read file. {e}") from e
 
 
-def _write_file(root: Path, file_path: str, content: str) -> ToolResult:
+def _write_file(root: Path, file_path: str, content: str) -> str:
     try:
         resolved_path = _validate_and_resolve_path(root, file_path)
 
         if Path.exists(resolved_path):
-            return Result.fail("Error: Path already exists. Cannot overwrite file. If available, use the edit tool instead.")
+            raise ToolError("Error: Path already exists. Cannot overwrite file. If available, use the edit tool instead.")
 
         resolved_path.parent.mkdir(parents=True, exist_ok=True)
 
         with open(resolved_path, "w", encoding="utf-8") as f:
             f.write(content)
 
-        return Result.success(f"File {resolved_path} Written Successfully")
+        return f"File {resolved_path} Written Successfully"
 
+    except ToolError:
+        raise
     except Exception as e:
-        return Result.fail(f"Error: Couldn't write file. {e}")
+        raise ToolError(f"Error: Couldn't write file. {e}") from e
 
 
-def _delete_file(root: Path, file_path: str, reason: str, confirmation: Callable[[], None] | None = None) -> ToolResult:
+def _delete_file(root: Path, file_path: str, reason: str, confirmation: Callable[[], None] | None = None) -> str:
 
     try:
         resolved_path = _validate_and_resolve_path(root, file_path)
@@ -77,39 +80,39 @@ def _delete_file(root: Path, file_path: str, reason: str, confirmation: Callable
             )
         confirmation()
         resolved_path.unlink()
-        return Result.success(f"File {resolved_path} successfully deleted.")
+        return f"File {resolved_path} successfully deleted."
 
-    except UserRejectionError as e:
-        raise e
+    except ToolError:
+        raise
     except Exception as e:
-        return Result.fail(f"Error: Couldn't delete file. {e}")
+        raise ToolError(f"Error: Couldn't delete file. {e}") from e
 
 
 def _edit_file(root: Path,
                file_path: str,
                old_string: str,
                new_string: str,
-               replace_all: bool = False) -> ToolResult:
+               replace_all: bool = False) -> str:
 
     try:
         file = _validate_and_resolve_path(root, file_path)
 
         if not file.exists():
-            return Result.fail(f"{file_path} does not exist.")
+            raise ToolError(f"{file_path} does not exist.")
         if not file.is_file():
-            return Result.fail(f"{file_path} is not a regular file.")
+            raise ToolError(f"{file_path} is not a regular file.")
 
         text = Path.read_text(file)
         count = text.count(old_string)
 
         if count == 0:
-            return Result.fail(
+            raise ToolError(
                 f"Could not find old_string in {file_path}. "
                 "Copy the exact text from read_file, including spaces and indentation."
             )
 
         if count > 1 and not replace_all:
-            return Result.fail(
+            raise ToolError(
                 f"old_string appears {count} times in {file_path}. "
                 "Either include more surrounding lines so it is unique, "
                 "or pass replace_all=True to change every copy."
@@ -132,14 +135,16 @@ def _edit_file(root: Path,
             if tmp_name is not None:
                 Path(tmp_name).unlink(missing_ok=True)
 
-        return Result.success(f"{file} edited successfully.")
+        return f"{file} edited successfully."
 
+    except ToolError:
+        raise
     except PermissionError as e:
-        return Result.fail(str(e))
+        raise ToolError(str(e)) from e
     except FileNotFoundError:
-        return Result.fail(f"{file_path} does not exist.")
+        raise ToolError(f"{file_path} does not exist.") from None
     except Exception as e:
-        return Result.fail(f"Error: Couldn't edit file. {e}")
+        raise ToolError(f"Error: Couldn't edit file. {e}") from e
 
 def build_filesystem_tools(root: str) -> dict[str, Tool]:
     root = Path(root).resolve()

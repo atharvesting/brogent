@@ -1,9 +1,11 @@
 from typing import TypedDict, Callable
+import collections.abc
 import functools
 from abc import ABC
 import inspect
-import typing
 import json
+import types
+import typing
 
 """
 New tool design philosophy:
@@ -25,16 +27,110 @@ class ToolError(Exception):
         self.stdout = stdout
         self.exit_code = exit_code
 
-class InvalidToolArgumentError(Exception):
+class InvalidToolArgumentError(ToolError):
     """The agent has provided invalid arguments for the given tool."""
 
 class UserRejectionError(ToolError):
-    """The user rejects the proposed Python code for execution."""
+    """The user rejects the proposed action."""
+
+
+def _format_hint(hint) -> str:
+    if hint is inspect.Parameter.empty or hint is typing.Any:
+        return "Any"
+    if isinstance(hint, type):
+        return hint.__name__
+    return repr(hint).replace("typing.", "")
+
+
+def _matches(value, hint) -> bool:
+    """Check a value against a type hint, including parameterized generics."""
+    if hint is inspect.Parameter.empty or hint is typing.Any:
+        return True
+    if hint is None or hint is type(None):
+        return value is None
+    # Unresolved forward references are left permissive.
+    if isinstance(hint, str):
+        return True
+
+    origin = typing.get_origin(hint)
+    args = typing.get_args(hint)
+
+    if origin is typing.Annotated:
+        return _matches(value, args[0])
+    if origin in (typing.Union, types.UnionType):
+        return any(_matches(value, arg) for arg in args)
+    if origin is typing.Literal:
+        return any(value == arg and type(value) is type(arg) for arg in args)
+
+    if origin in (list, set, frozenset):
+        return (
+            isinstance(value, origin)
+            and (not args or all(_matches(item, args[0]) for item in value))
+        )
+
+    if origin is tuple:
+        # JSON has no tuple type, so accept lists wherever a tuple is expected.
+        if not isinstance(value, (tuple, list)):
+            return False
+        if not args:
+            return True
+        if len(args) == 2 and args[1] is Ellipsis:
+            return all(_matches(item, args[0]) for item in value)
+        return len(value) == len(args) and all(
+            _matches(item, arg) for item, arg in zip(value, args)
+        )
+
+    if origin is dict:
+        if not isinstance(value, dict):
+            return False
+        if len(args) != 2:
+            return True
+        key_hint, value_hint = args
+        return all(
+            _matches(key, key_hint) and _matches(item, value_hint)
+            for key, item in value.items()
+        )
+
+    if origin in (collections.abc.Sequence, collections.abc.Iterable, collections.abc.Collection):
+        return (
+            isinstance(value, origin)
+            and (not args or all(_matches(item, args[0]) for item in value))
+        )
+
+    if origin is collections.abc.Mapping:
+        if not isinstance(value, origin):
+            return False
+        if len(args) != 2:
+            return True
+        key_hint, value_hint = args
+        return all(
+            _matches(key, key_hint) and _matches(item, value_hint)
+            for key, item in value.items()
+        )
+
+    if origin is not None:
+        # Callable[...] and similar: validate the runtime origin only.
+        return isinstance(origin, type) and isinstance(value, origin)
+
+    if hint is bool:
+        return isinstance(value, bool)
+    if hint is int:
+        return isinstance(value, int) and not isinstance(value, bool)
+    if isinstance(hint, type):
+        return isinstance(value, hint)
+
+    # Unknown typing construct (TypeVar, ForwardRef, etc.): stay permissive.
+    return True
+
 
 def validate_arguments(func):
 
     # Inspect once only at decoration time, not every call
     sig = inspect.signature(func)
+    try:
+        hints = typing.get_type_hints(func, include_extras=True)
+    except Exception:
+        hints = {}
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
@@ -42,19 +138,17 @@ def validate_arguments(func):
             bound = sig.bind(*args, **kwargs)
             bound.apply_defaults()
         except TypeError as e:
-            raise e
+            raise InvalidToolArgumentError(f"Invalid arguments: {e}") from e
 
         for param, arg in bound.arguments.items():
-            expected_type =  sig.parameters[param].annotation
-            if expected_type is inspect.Parameter.empty or expected_type is typing.Any:
-                continue
-            # Only check plain runtime types; skip generics like list[str] / Optional[str].
-            if not isinstance(expected_type, type):
-                continue
-            if not isinstance(arg, expected_type):
-                raise InvalidToolArgumentError(f"Incorrect argument type. Provided for {param}: {type(arg)}. Expected: {expected_type}")
+            hint = hints.get(param, sig.parameters[param].annotation)
+            if not _matches(arg, hint):
+                raise InvalidToolArgumentError(
+                    f"Incorrect argument type. Provided for {param}: "
+                    f"{type(arg).__name__} ({arg!r}). Expected: {_format_hint(hint)}"
+                )
 
-        return func(**kwargs)
+        return func(*args, **kwargs)
 
     return wrapper
 
@@ -91,11 +185,11 @@ class Tool(ABC):
     def __call__(self, **kwargs) -> ToolResult:
         try:
             result = self.func(**kwargs)
+            return self._normalize(result)
         except ToolError as e:
             return Result.fail(str(e), e.exit_code, e.stdout)
         except Exception as e:
             return Result.fail(f"Tool '{self.name}' crashed: {type(e).__name__}: {e}")
-        return self._normalize(result)
 
     @staticmethod
     def tools_to_str(tools: list["Tool"]) -> str:

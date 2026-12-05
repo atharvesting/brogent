@@ -1,16 +1,32 @@
 import sys
 import subprocess as sp
-from brogent.tools.tool_core import Tool, ToolResult, Result
+import ast
+from functools import partial
+from typing import Callable
 
-def _execute_python(code: str, timeout_seconds: int = 10) -> ToolResult:
-    user_confirmation = input(f"Agent wants to run the following code:\n{code}\n\nAccept? (Y/n) ").strip().lower()
+from brogent.tools.tool_core import Tool, ToolError, user_prompt
 
-    if user_confirmation[0] not in ("y", ""):
-        user_reason = input(f"Provide reason for rejecting agent code (recommended):\n\n")
-        if not user_reason:
-            user_reason = "Do not try to run this code again."
-        user_reason = f"Code execution rejected. " + user_reason
-        return Result.fail(user_reason)
+def _execute_python(
+    code: str,
+    timeout_seconds: int = 10,
+    confirmation: Callable[[], None] | None = None,
+) -> str:
+    byte_limit = 100
+    if len(code.encode('utf-8')) > byte_limit:
+        raise ToolError(f"Provided code has been rejected. The provided code exceeds byte limit of {byte_limit}.")
+
+    try:
+        ast.parse(code)
+    except SyntaxError as e:
+        raise ToolError(f"SyntaxError on line {e.lineno}, column {e.offset}: {e.msg}") from e
+
+    if confirmation is None:
+        confirmation = partial(
+            user_prompt,
+            f"Agent wants to run the following code:\n{code}",
+            "Code execution rejected.",
+        )
+    confirmation()
 
     try:
         result = sp.run(
@@ -20,12 +36,19 @@ def _execute_python(code: str, timeout_seconds: int = 10) -> ToolResult:
             timeout=timeout_seconds
         )
         if result.returncode != 0:
-            return Result.fail("Faulty Python Code: " + result.stderr, result.returncode)
+            raise ToolError(
+                "Faulty Python Code: " + result.stderr,
+                stdout=result.stdout,
+                exit_code=result.returncode,
+            )
 
-        return Result.success(result.stdout)
+        return result.stdout
 
-    except sp.TimeoutExpired:
-        return Result.fail(f"Error: Code execution timed out after {timeout_seconds}.", -1)
+    except sp.TimeoutExpired as e:
+        raise ToolError(
+            f"Error: Code execution timed out after {timeout_seconds}.",
+            exit_code=-1,
+        ) from e
 
 execute_python = Tool(
     name="execute_python",

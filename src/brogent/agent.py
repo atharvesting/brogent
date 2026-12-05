@@ -61,13 +61,19 @@ class Brogent:
 
         for _ in range(MAX_STEPS):
             full_response = self.api.chat(self.memory.messages)
+
+            if full_response is None:
+                print("Exception: No response from the model. Try asking again!")
+                return
+
             raw = full_response.message.content
             response = self.parse_response(raw)
-            response.thought = full_response.message.thinking or ""
 
             if not response:
                 print("Exception: Structured output failure. Try asking again!")
                 return
+
+            response.thought = full_response.message.thinking or ""
 
             self.memory._append("assistant", response.model_dump_json())
 
